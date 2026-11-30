@@ -1,22 +1,20 @@
 import nodemailer from "nodemailer";
+import { checkRateLimit, isValidSafeEmail } from "@/lib/rate-limit";
 
 // Helper to safely format the base URL and avoid double trailing slashes (//verify-email)
 function getBaseUrl() {
-    return process.env.NEXTAUTH_URL?.replace(/\/$/, '') || "http://localhost:3000";
+    return process.env.NEXTAUTH_URL?.replace(/\/$/, "") || "http://localhost:3000";
 }
 
-export async function sendVerificationEmail(to: string, token: string): Promise<{ success: boolean; error?: string }> {
-    const baseUrl = getBaseUrl();
-    const verificationUrl = `${baseUrl}/verify-email?token=${token}`;
-    const userEmail = process.env.EMAIL_USER || "bhargavkv05@gmail.com";
-    
-    // Safely parse the password. Google App passwords often copy with spaces (e.g. "pxct ujcc wgjw cnir"). 
+function createGmailTransporter() {
+    const userEmail = process.env.EMAIL_USER?.trim();
+    // Safely parse the password. Google App passwords often copy with spaces (e.g. "xxxx xxxx xxxx xxxx").
     // We strip all spaces here to guarantee Nodemailer's SMTP authentication doesn't fail.
-    const appPassword = process.env.EMAIL_PASS?.replace(/\s+/g, '');
+    const appPassword = process.env.EMAIL_PASS?.replace(/\s+/g, "");
 
-    if (!appPassword) {
-        console.error("❌ EMAIL_PASS is not set.");
-        return { success: false, error: "Email configuration missing." };
+    if (!userEmail || !appPassword) {
+        console.error("❌ EMAIL_USER or EMAIL_PASS is not set.");
+        return null;
     }
 
     const transporter = nodemailer.createTransport({
@@ -25,12 +23,53 @@ export async function sendVerificationEmail(to: string, token: string): Promise<
             user: userEmail,
             pass: appPassword,
         },
+        tls: {
+            minVersion: "TLSv1.2",
+        },
     });
 
+    return { userEmail, transporter };
+}
+
+function checkGlobalEmailQuota(): boolean {
+    const hourly = checkRateLimit("global:gmail:hourly", 30, 60 * 60 * 1000);
+    if (!hourly.allowed) {
+        console.warn("[SECURITY] Global hourly Gmail rate limit exceeded — email send blocked.");
+        return false;
+    }
+
+    const daily = checkRateLimit("global:gmail:daily", 100, 24 * 60 * 60 * 1000);
+    if (!daily.allowed) {
+        console.warn("[SECURITY] Global daily Gmail rate limit exceeded — email send blocked.");
+        return false;
+    }
+
+    return true;
+}
+
+export async function sendVerificationEmail(to: string, token: string): Promise<{ success: boolean; error?: string }> {
+    if (!isValidSafeEmail(to)) {
+        console.warn("[SECURITY] Blocked verification email to invalid or unsafe address.");
+        return { success: false, error: "Invalid recipient email address." };
+    }
+
+    if (!checkGlobalEmailQuota()) {
+        return { success: false, error: "Email service temporarily rate-limited. Please try again later." };
+    }
+
+    const mailer = createGmailTransporter();
+    if (!mailer) {
+        return { success: false, error: "Email configuration missing." };
+    }
+
+    const recipient = to.trim().toLowerCase();
+    const baseUrl = getBaseUrl();
+    const verificationUrl = `${baseUrl}/verify-email?token=${token}`;
+
     try {
-        await transporter.sendMail({
-            from: `"Volunteer Crux" <${userEmail}>`,
-            to: to,
+        await mailer.transporter.sendMail({
+            from: `"Volunteer Crux" <${mailer.userEmail}>`,
+            to: recipient,
             subject: "Verify Your Email - Volunteer Crux",
             html: `
                 <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto;">
@@ -43,10 +82,10 @@ export async function sendVerificationEmail(to: string, token: string): Promise<
                   <p>Or click this link: <a href="${verificationUrl}">${verificationUrl}</a></p>
                   <p>This link will expire in 24 hours.</p>
                 </div>
-            `
+            `,
         });
 
-        console.log(`✅ Verification email sent to ${to} via Gmail`);
+        console.log(`✅ Verification email sent to ${recipient} via Gmail`);
         return { success: true };
     } catch (error: any) {
         console.error("❌ Error sending verification email (Gmail):", error);
@@ -55,28 +94,28 @@ export async function sendVerificationEmail(to: string, token: string): Promise<
 }
 
 export async function sendPasswordResetEmail(to: string, token: string) {
-    const baseUrl = getBaseUrl();
-    const resetUrl = `${baseUrl}/reset-password?token=${token}`;
-    const userEmail = process.env.EMAIL_USER || "bhargavkv05@gmail.com";
-    const appPassword = process.env.EMAIL_PASS?.replace(/\s+/g, '');
-
-    if (!appPassword) {
-        console.error("❌ EMAIL_PASS is not set.");
+    if (!isValidSafeEmail(to)) {
+        console.warn("[SECURITY] Blocked password reset email to invalid or unsafe address.");
         return false;
     }
 
-    const transporter = nodemailer.createTransport({
-        service: "gmail",
-        auth: {
-            user: userEmail,
-            pass: appPassword,
-        },
-    });
+    if (!checkGlobalEmailQuota()) {
+        return false;
+    }
+
+    const mailer = createGmailTransporter();
+    if (!mailer) {
+        return false;
+    }
+
+    const recipient = to.trim().toLowerCase();
+    const baseUrl = getBaseUrl();
+    const resetUrl = `${baseUrl}/reset-password?token=${token}`;
 
     try {
-        await transporter.sendMail({
-            from: `"Volunteer Crux Support" <${userEmail}>`,
-            to: to,
+        await mailer.transporter.sendMail({
+            from: `"Volunteer Crux Support" <${mailer.userEmail}>`,
+            to: recipient,
             subject: "Reset Your Password - Volunteer Crux",
             html: `
                 <div style="font-family: Arial, sans-serif; padding: 20px; color: #333;">
@@ -92,10 +131,10 @@ export async function sendPasswordResetEmail(to: string, token: string) {
                     <br>
                     <p>Best regards,<br>The Volunteer Crux Team</p>
                 </div>
-            `
+            `,
         });
 
-        console.log(`✅ Password reset email sent to ${to} via Gmail`);
+        console.log(`✅ Password reset email sent to ${recipient} via Gmail`);
         return true;
     } catch (error) {
         console.error("❌ Error sending password reset email (Gmail):", error);
