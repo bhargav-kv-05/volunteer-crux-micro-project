@@ -178,5 +178,6 @@ app.prepare().then(() => {
         })
         .listen(port, () => {
             console.log(`> App Ready on http://${hostname}:${port}`);
+            console.log(`> Runtime Node: ${process.version} | OpenSSL: ${process.versions.openssl}`);
         });
 });

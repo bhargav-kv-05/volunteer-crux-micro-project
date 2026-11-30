@@ -9,6 +9,7 @@
 
 # production
 /build
+/dist/
 
 # debug
 npm-debug.log*
@@ -34,3 +35,6 @@ make-admin.js
 seed_squads.ts
 setup_demo.ts
 check_db.ts
+makeNgo.js
+
+makeNgo.js
