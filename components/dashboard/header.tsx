@@ -15,6 +15,7 @@ import {
 } from "@/components/ui/dropdown-menu"
 import { signOut, useSession } from "next-auth/react"
 import Link from "next/link"
+import { MobileNavDrawer } from "@/components/dashboard/mobile-nav-drawer"
 
 export function DashboardHeader() {
   const { data: session } = useSession();
@@ -94,14 +95,15 @@ export function DashboardHeader() {
   };
 
   return (
-    <header className="flex h-16 items-center justify-between border-b border-gray-200 bg-white px-6">
-      <div className="flex flex-1 items-center gap-4">
+    <header className="flex h-16 items-center justify-between gap-2 border-b border-gray-200 bg-white px-3 sm:px-6">
+      <div className="flex flex-1 items-center gap-2 sm:gap-4 min-w-0">
+        <MobileNavDrawer livePoints={livePoints} />
         <div className="relative w-full max-w-md">
           <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400" />
           <Input type="search" placeholder="Search events, volunteers..." className="pl-10" />
         </div>
       </div>
-      <div className="flex items-center gap-4">
+      <div className="flex items-center gap-2 sm:gap-4 shrink-0">
         {livePoints > 0 && (
           <div className="hidden md:flex items-center text-sm font-medium text-yellow-600 bg-yellow-50 px-3 py-1 rounded-full border border-yellow-200 mr-2">
             🏆 {livePoints} pts
@@ -118,7 +120,7 @@ export function DashboardHeader() {
               )}
             </Button>
           </DropdownMenuTrigger>
-          <DropdownMenuContent align="end" className="w-80 overflow-hidden p-0">
+          <DropdownMenuContent align="end" className="w-[min(20rem,calc(100vw-1.5rem))] overflow-hidden p-0">
             <div className="flex items-center justify-between px-4 py-3 bg-gray-50/80 border-b">
                 <span className="font-semibold text-sm">Notifications</span>
                 <div className="flex gap-3">
